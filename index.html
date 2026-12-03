@@ -190,6 +190,16 @@ const findProduct = (id) => PRODUCTS.find((p) => p.id === id);
 const cartCount = () => state.cart.reduce((s, i) => s + i.qty, 0);
 
 function go(page, productId) {
+  if (page === "detail" && productId === "denim") {
+    try {
+      sessionStorage.setItem("dailyfit-cart-transfer", JSON.stringify(state.cart));
+    } catch {
+      // Storage can be unavailable in private or restricted browser contexts.
+    }
+    location.assign("a.html?product=denim");
+    return;
+  }
+
   state.page = page;
   if (productId) state.productId = productId;
   state.sheetOpen = false; state.selectedSize = null; state.warn = false;
