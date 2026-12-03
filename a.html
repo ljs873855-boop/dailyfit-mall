@@ -65,6 +65,12 @@
   .guide-content th, .guide-content td { border-color: #D9DEE7; }
   .guide-content th { background: #EDF1F7; }
   .guide-content tbody tr:nth-child(even) td { background: #F7F9FC; }
+  #denim-size-guide { scroll-margin-top: 64px; }
+  .fit-descriptions { list-style: none; }
+  .fit-descriptions li { padding: 12px 4px; }
+  .fit-descriptions li + li { border-top: 1px solid #D9DEE7; }
+  .fit-descriptions h3 { font-size: 14px; }
+  .fit-descriptions p { margin-top: 4px; color: #465671; font-size: 14px; line-height: 1.6; }
   .fit-summary { padding: 14px 16px; }
   .fit-summary h2 { font-size: 16px; }
   .fit-summary p { margin-top: 8px; color: #465671; font-size: 14px; line-height: 1.5; }
@@ -74,8 +80,8 @@
   .fit-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .fit-photos img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: #FFF; border-radius: 6px; }
   .fit-photos figcaption { margin-top: 4px; text-align: center; }
-  .prototype-link { display: flex; justify-content: flex-end; margin: 0 16px 12px; color: #254E8A; font-size: 13px; }
-  .prototype-link a { color: inherit; padding: 6px 0; text-underline-offset: 3px; }
+  .size-guide-link { display: flex; justify-content: flex-end; margin: 0 16px 12px; color: #254E8A; font-size: 13px; }
+  .size-guide-link a { color: inherit; padding: 6px 0; text-underline-offset: 3px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: center; }
   th, td { border: 1px solid #E5E5E5; padding: 9px 4px; }
   th { background: #F7F7F7; font-weight: 600; }
@@ -103,12 +109,13 @@
   .sheet .label { font-size: 13px; color: #666; margin-bottom: 8px; }
   .radio { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 14px; border: 1px solid #E2E2E2; border-radius: 10px; margin-bottom: 8px; background: #F7F9FC; font-size: 15px; cursor: pointer; }
   .radio input { appearance: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #BBB; flex: none; cursor: inherit; }
-  .radio:has(:checked) { background: #17243C; border-color: #17243C; color: #FFF; }
+  .radio.is-selected { background: #17243C; border-color: #17243C; color: #FFF; }
   .radio input:checked { border: 6px solid #FFF; }
   .radio .stock { margin-left: auto; font-size: 13px; color: #E5484D; }
-  .radio:has(:checked) .stock { color: inherit; }
+  .radio.is-selected .stock { color: inherit; }
   .radio:has(:disabled) { color: #999; cursor: default; }
   .sheet-measurements { margin: 0 0 8px; }
+  .sheet-measurements .guide-content tr[aria-current="true"] > * { background: #17243C; color: #FFF; }
   .sheet-selection { margin: 8px 0 12px; font-size: 14px; }
   .sheet .btn:disabled { background: #E5E5E5; border-color: #E5E5E5; color: #666; cursor: default; }
   .sheet .bottom-bar { position: static; transform: none; flex: none; margin-top: 8px; }
@@ -225,7 +232,7 @@ function takeCatalogCart() {
 const state = {
   page: initialProduct ? "detail" : "home",
   productId: initialProduct?.id ?? null,
-  guideOpen: false,
+  guideOpen: location.hash === "#denim-size-guide",
   category: "전체",
   selectedSize: null,
   cart: takeCatalogCart(), // { id, size, qty }
@@ -353,11 +360,11 @@ function hasSizeGuide(p) {
   return variant === "guide" && p.id === "denim" && Boolean(p.measure);
 }
 
-function MeasurementTable({ cols, rows }, trackView = false) {
-  return `<table ${trackView ? 'data-guide-event="size_measurements_view"' : ""}>
+function MeasurementTable({ cols, rows }) {
+  return `<table>
     <caption>사이즈별 실측 (cm)</caption>
     <thead><tr><th scope="col">사이즈</th>${cols.map((col) => `<th scope="col">${col}</th>`).join("")}</tr></thead>
-    <tbody>${Object.entries(rows).map(([size, values]) => `<tr><th scope="row">${size}</th>${values.map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
+    <tbody>${Object.entries(rows).map(([size, values]) => `<tr data-measure-size="${size}"><th scope="row">${size}</th>${values.map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
   </table>`;
 }
 
@@ -377,13 +384,26 @@ function SizeGuide(p) {
   const summary = waistColumn < 0
     ? sizes.join(" · ")
     : `허리 실측 (cm) · ${sizes.map((size) => `${size} ${rows[size][waistColumn]}`).join(" · ")}`;
-  return `<details class="size-guide" data-guide-position="bottom" ${state.guideOpen ? "open" : ""}>
+  return `<details id="denim-size-guide" class="size-guide" data-guide-position="bottom" ${state.guideOpen ? "open" : ""}>
     <summary>
       <span><strong>사이즈 가이드</strong><small>${summary}</small></span>
       <span class="guide-chevron" aria-hidden="true"></span>
     </summary>
     <div class="guide-content">
-      ${MeasurementTable(p.measure, true)}
+      <ul class="fit-descriptions" data-guide-event="size_fit_description_view">
+        <li>
+          <h3>S SIZE | 세미 와이드 핏</h3>
+          <p>전체적으로 여유는 유지하면서 과하게 크지 않은 실루엣입니다. 발목을 자연스럽게 덮는 기장으로 깔끔하고 균형 잡힌 와이드 핏을 연출할 수 있습니다.</p>
+        </li>
+        <li>
+          <h3>M SIZE | 와이드 핏</h3>
+          <p>허벅지부터 밑단까지 여유로운 실루엣으로 자연스러운 볼륨감을 연출합니다. 신발 위로 자연스럽게 떨어지는 기장으로 다양한 상의와 편안하게 매치할 수 있습니다.</p>
+        </li>
+        <li>
+          <h3>L SIZE | 루즈 와이드 핏</h3>
+          <p>전체적으로 넉넉한 품과 긴 기장감으로 더욱 여유로운 실루엣을 연출합니다. 밑단이 신발을 자연스럽게 덮는 스타일로 트렌디하고 풍성한 와이드 핏을 완성할 수 있습니다.</p>
+        </li>
+      </ul>
       ${verifiedModelPhotos(p.verifiedModelFits)}
     </div>
   </details>`;
@@ -409,7 +429,7 @@ function DetailPage() {
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
     </div>${showGuide ? `${FitSummary(p.model)}
-    <p class="prototype-link"><a href="?product=denim&amp;variant=control">기존 상품 상세 보기</a></p>` : ""}
+    <p class="size-guide-link"><a href="#denim-size-guide">사이즈표 바로가기</a></p>` : ""}
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
     ${sizeTable}
@@ -449,6 +469,12 @@ function pickSize(size) {
   if (state.productId === "denim") logDenimEvent("size_select", { size });
   state.selectedSize = size;
   const sheet = document.querySelector(".sheet");
+  sheet.querySelectorAll(".radio input").forEach((option) => {
+    option.closest(".radio").classList.toggle("is-selected", option.checked);
+  });
+  sheet.querySelectorAll("[data-measure-size]").forEach((row) => {
+    row.setAttribute("aria-current", String(row.dataset.measureSize === size));
+  });
   sheet.querySelector(".sheet-selection").textContent = `선택한 사이즈: ${size}`;
   sheet.querySelectorAll(".bottom-bar button").forEach((button) => { button.disabled = false; });
 }
@@ -551,6 +577,11 @@ function render() {
   guide.querySelector("summary").addEventListener("click", () => {
     state.guideOpen = !guide.open;
     logDenimEvent("size_guide_click", { action: guide.open ? "close" : "open", position: guide.dataset.guidePosition });
+  });
+  app.querySelector(".size-guide-link a").addEventListener("click", () => {
+    if (!guide.open) logDenimEvent("size_guide_click", { action: "open", position: guide.dataset.guidePosition });
+    guide.open = true;
+    state.guideOpen = true;
   });
   guideObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
