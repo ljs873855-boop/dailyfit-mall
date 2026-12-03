@@ -65,6 +65,9 @@
   .guide-content th, .guide-content td { border-color: #D9DEE7; }
   .guide-content th { background: #EDF1F7; }
   .guide-content tbody tr:nth-child(even) td { background: #F7F9FC; }
+  .fit-summary { padding: 14px 16px; }
+  .fit-summary h2 { font-size: 16px; }
+  .fit-summary p { margin-top: 8px; color: #465671; font-size: 14px; line-height: 1.5; }
   .guide-models { display: grid; gap: 16px; margin-top: 16px; }
   .guide-models h2 { font-size: 16px; }
   .guide-models article { display: grid; gap: 8px; font-size: 14px; }
@@ -207,13 +210,25 @@ const PRODUCTS = [
 const params = new URLSearchParams(location.search);
 const variant = params.get("variant") === "control" ? "control" : "guide";
 const initialProduct = PRODUCTS.find((product) => product.id === params.get("product"));
+function takeCatalogCart() {
+  if (initialProduct?.id !== "denim" || variant !== "guide") return [];
+  try {
+    const cart = sessionStorage.getItem("dailyfit-cart-transfer");
+    sessionStorage.removeItem("dailyfit-cart-transfer");
+    const items = JSON.parse(cart);
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+
 const state = {
   page: initialProduct ? "detail" : "home",
   productId: initialProduct?.id ?? null,
-  guideOpen: { top: false, bottom: false },
+  guideOpen: false,
   category: "전체",
   selectedSize: null,
-  cart: [],              // { id, size, qty }
+  cart: takeCatalogCart(), // { id, size, qty }
   lastOrder: null
 };
 
@@ -252,7 +267,7 @@ function logDetailView() {
 function go(page, productId) {
   state.page = page;
   if (productId) state.productId = productId;
-  state.guideOpen = { top: false, bottom: false };
+  state.guideOpen = false;
   seenGuideEvents.clear();
   state.selectedSize = null;
   render(); window.scrollTo(0, 0);
@@ -346,14 +361,23 @@ function MeasurementTable({ cols, rows }, trackView = false) {
   </table>`;
 }
 
-function SizeGuide(p, position) {
+function FitSummary(model) {
+  if (!model) return "";
+
+  return `<section class="size-guide fit-summary" aria-labelledby="fit-summary-title">
+    <h2 id="fit-summary-title" data-guide-event="model_fit_view">핏별 착용 정보</h2>
+    <p>${model.height}cm · ${model.weight}kg · <strong>${model.size} 착용</strong></p>
+  </section>`;
+}
+
+function SizeGuide(p) {
   const { cols, rows } = p.measure;
   const sizes = Object.keys(rows);
   const waistColumn = cols.indexOf("허리");
   const summary = waistColumn < 0
     ? sizes.join(" · ")
     : `허리 실측 (cm) · ${sizes.map((size) => `${size} ${rows[size][waistColumn]}`).join(" · ")}`;
-  return `<details class="size-guide" data-guide-position="${position}" ${state.guideOpen[position] ? "open" : ""}>
+  return `<details class="size-guide" data-guide-position="bottom" ${state.guideOpen ? "open" : ""}>
     <summary>
       <span><strong>사이즈 가이드</strong><small>${summary}</small></span>
       <span class="guide-chevron" aria-hidden="true"></span>
@@ -384,13 +408,13 @@ function DetailPage() {
       ${p.discount ? `<p class="origin">${won(p.price)}</p>` : ""}
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
-    </div>${showGuide ? `${SizeGuide(p, "top")}
+    </div>${showGuide ? `${FitSummary(p.model)}
     <p class="prototype-link"><a href="?product=denim&amp;variant=control">기존 상품 상세 보기</a></p>` : ""}
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
     ${sizeTable}
     <p class="notice">배송: 결제 후 1~3일 이내 출고 · 교환/반품: 수령 후 7일 이내 신청 가능</p>
-    ${showGuide ? SizeGuide(p, "bottom") : ""}
+    ${showGuide ? SizeGuide(p) : ""}
     <div class="bottom-bar">
       <button class="heart" aria-label="찜하기">♡</button>
       <button class="btn open-sheet" aria-haspopup="dialog" onclick="openSheet()">구매하기</button>
@@ -521,20 +545,17 @@ function render() {
   const app = document.getElementById("app");
   guideObserver?.disconnect();
   app.innerHTML = pages[state.page]();
-  const guides = app.querySelectorAll(".size-guide");
-  if (!guides.length) return;
+  const guide = app.querySelector("details[data-guide-position]");
+  if (!guide) return;
 
-  for (const guide of guides) {
-    guide.querySelector("summary").addEventListener("click", () => {
-      const position = guide.dataset.guidePosition;
-      state.guideOpen[position] = !guide.open;
-      logDenimEvent("size_guide_click", { action: guide.open ? "close" : "open", position });
-    });
-  }
+  guide.querySelector("summary").addEventListener("click", () => {
+    state.guideOpen = !guide.open;
+    logDenimEvent("size_guide_click", { action: guide.open ? "close" : "open", position: guide.dataset.guidePosition });
+  });
   guideObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
-      const guide = entry.target.closest(".size-guide");
-      if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || !guide.open || !guide.isConnected) continue;
+      if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || !entry.target.isConnected) continue;
+      if (guide.contains(entry.target) && !guide.open) continue;
       const event = entry.target.dataset.guideEvent;
       if (!seenGuideEvents.has(event)) {
         logDenimEvent(event);
