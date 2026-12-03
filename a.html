@@ -85,19 +85,28 @@
   .btn.line { background: #FFF; color: #111; border: 1px solid #111; }
 
   /* 옵션 시트 */
-  .dim { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 20; }
-  .sheet { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; background: #FFF; border-radius: 18px 18px 0 0; z-index: 21; padding: 10px 16px 0; max-height: 85vh; overflow-y: auto; }
+  body:has(.sheet[open]) { overflow: hidden; }
+  .sheet { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 430px; max-height: 85vh; max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain; background: #FFF; color: #111; border: 0; border-radius: 18px 18px 0 0; }
+  .sheet[open] { animation: sheet-enter 220ms ease-out; }
+  .sheet::backdrop { background: rgba(0,0,0,0.45); }
+  @keyframes sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+  .sheet-content { padding: 10px 16px 0; }
   .handle { width: 40px; height: 4px; border-radius: 2px; background: #D5D5D5; margin: 0 auto 14px; }
   .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  .sheet-head b { font-size: 17px; }
+  .sheet-head h2 { font-size: 17px; }
+  .sheet-close { width: 44px; height: 44px; font-size: 24px; }
+  .sheet-sizes { min-width: 0; border: 0; }
   .sheet .label { font-size: 13px; color: #666; margin-bottom: 8px; }
-  .radio { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 14px; border: 1px solid #E2E2E2; border-radius: 10px; margin-bottom: 8px; font-size: 15px; }
-  .radio .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #BBB; flex: none; }
-  .radio.on { border: 2px solid #111; }
-  .radio.on .dot { border: 6px solid #111; }
+  .radio { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 14px; border: 1px solid #E2E2E2; border-radius: 10px; margin-bottom: 8px; background: #F7F9FC; font-size: 15px; cursor: pointer; }
+  .radio input { appearance: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #BBB; flex: none; cursor: inherit; }
+  .radio:has(:checked) { background: #17243C; border-color: #17243C; color: #FFF; }
+  .radio input:checked { border: 6px solid #FFF; }
   .radio .stock { margin-left: auto; font-size: 13px; color: #E5484D; }
-  .radio:disabled { color: #BBB; }
-  .warn { font-size: 13px; color: #E5484D; margin: 4px 0 8px; }
+  .radio:has(:checked) .stock { color: inherit; }
+  .radio:has(:disabled) { color: #999; cursor: default; }
+  .sheet-selection { margin: 8px 0 12px; font-size: 14px; }
+  .sheet .btn:disabled { background: #E5E5E5; border-color: #E5E5E5; color: #666; cursor: default; }
   .sheet .bottom-bar { position: sticky; transform: none; left: 0; margin: 8px -16px 0; width: auto; }
 
   /* 장바구니 */
@@ -200,11 +209,9 @@ const initialProduct = PRODUCTS.find((product) => product.id === params.get("pro
 const state = {
   page: initialProduct ? "detail" : "home",
   productId: initialProduct?.id ?? null,
-  guideOpen: false,
+  guideOpen: { top: false, bottom: false },
   category: "전체",
-  sheetOpen: false,      // 옵션 시트 열림 여부
   selectedSize: null,
-  warn: false,
   cart: [],              // { id, size, qty }
   lastOrder: null
 };
@@ -244,9 +251,9 @@ function logDetailView() {
 function go(page, productId) {
   state.page = page;
   if (productId) state.productId = productId;
-  state.guideOpen = false;
+  state.guideOpen = { top: false, bottom: false };
   seenGuideEvents.clear();
-  state.sheetOpen = false; state.selectedSize = null; state.warn = false;
+  state.selectedSize = null;
   render(); window.scrollTo(0, 0);
   logDetailView();
 }
@@ -326,14 +333,14 @@ function verifiedModelPhotos(models) {
   </section>`;
 }
 
-function SizeGuide(p) {
+function SizeGuide(p, position) {
   const { cols, rows } = p.measure;
   const sizes = Object.keys(rows);
   const waistColumn = cols.indexOf("허리");
   const summary = waistColumn < 0
     ? sizes.join(" · ")
     : `허리 실측 (cm) · ${sizes.map((size) => `${size} ${rows[size][waistColumn]}`).join(" · ")}`;
-  return `<details class="size-guide" ${state.guideOpen ? "open" : ""}>
+  return `<details class="size-guide" data-guide-position="${position}" ${state.guideOpen[position] ? "open" : ""}>
     <summary>
       <span><strong>사이즈 가이드</strong><small>${summary}</small></span>
       <span class="guide-chevron" aria-hidden="true"></span>
@@ -346,8 +353,7 @@ function SizeGuide(p) {
       </table>
       ${verifiedModelPhotos(p.verifiedModelFits)}
     </div>
-  </details>
-  <p class="prototype-link"><a href="?product=denim&amp;variant=control">기존 상품 상세 보기</a></p>`;
+  </details>`;
 }
 
 function DetailPage() {
@@ -369,55 +375,88 @@ function DetailPage() {
       ${p.discount ? `<p class="origin">${won(p.price)}</p>` : ""}
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
-    </div>${showGuide ? SizeGuide(p) : ""}
+    </div>${showGuide ? `${SizeGuide(p, "top")}
+    <p class="prototype-link"><a href="?product=denim&amp;variant=control">기존 상품 상세 보기</a></p>` : ""}
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
     ${sizeTable}
     <p class="notice">배송: 결제 후 1~3일 이내 출고 · 교환/반품: 수령 후 7일 이내 신청 가능</p>
+    ${showGuide ? SizeGuide(p, "bottom") : ""}
     <div class="bottom-bar">
       <button class="heart" aria-label="찜하기">♡</button>
-      <button class="btn" onclick="openSheet()">구매하기</button>
-    </div>
-    ${state.sheetOpen ? OptionSheet(p) : ""}`;
+      <button class="btn open-sheet" aria-haspopup="dialog" onclick="openSheet()">구매하기</button>
+    </div>`;
 }
 
 // ===================================================
 // 6. 옵션 시트 (구매하기 → 사이즈 선택)
 // ===================================================
-function openSheet() { state.sheetOpen = true; render(); }
-function closeSheet() { state.sheetOpen = false; state.selectedSize = null; state.warn = false; render(); }
+function openSheet() {
+  const app = document.getElementById("app");
+  app.insertAdjacentHTML("beforeend", OptionSheet(findProduct(state.productId)));
+  const sheet = app.lastElementChild;
+  sheet.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeSheet();
+  });
+  sheet.addEventListener("click", (event) => {
+    if (event.target === sheet) closeSheet();
+  });
+  sheet.showModal();
+}
+
+function closeSheet() {
+  const sheet = document.querySelector(".sheet");
+  sheet.close();
+  sheet.remove();
+  state.selectedSize = null;
+}
+
 function pickSize(size) {
   if (state.productId === "denim") logDenimEvent("size_select", { size });
-  state.selectedSize = size; state.warn = false; render();
+  state.selectedSize = size;
+  const sheet = document.querySelector(".sheet");
+  sheet.querySelector(".sheet-selection").textContent = `선택한 사이즈: ${size}`;
+  sheet.querySelectorAll(".bottom-bar button").forEach((button) => { button.disabled = false; });
 }
 
 function OptionSheet(p) {
-  return `<div class="dim" onclick="closeSheet()"></div>
-    <div class="sheet" role="dialog" aria-label="옵션 선택">
-      <div class="handle"></div>
-      <div class="sheet-head"><b>옵션 선택</b></div>
-      <p class="label">사이즈</p>
-      ${p.sizes.map((s) => `
-        <button class="radio ${state.selectedSize === s.size ? "on" : ""}" ${s.stock === "품절" ? "disabled" : ""} onclick="pickSize('${s.size}')">
-          <span class="dot"></span>${s.size}${s.stock !== "있음" ? `<span class="stock">${s.stock}</span>` : ""}
-        </button>`).join("")}
-      ${state.warn ? `<p class="warn">사이즈를 선택해주세요</p>` : ""}
-      <div class="bottom-bar">
-        <button class="btn line" onclick="addToCart(false)">장바구니</button>
-        <button class="btn" onclick="addToCart(true)">바로 구매</button>
+  return `<dialog class="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-content">
+      <div class="handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="sheet-title">옵션 선택</h2>
+        <button type="button" class="sheet-close" aria-label="닫기" onclick="closeSheet()" autofocus>×</button>
       </div>
-    </div>`;
+      <fieldset class="sheet-sizes">
+        <legend class="label">사이즈</legend>
+        ${p.sizes.map((s) => `
+          <label class="radio">
+            <input type="radio" name="size" value="${s.size}" ${s.stock === "품절" ? "disabled" : ""} onchange="pickSize(this.value)">
+            ${s.size}${s.stock !== "있음" ? `<span class="stock">${s.stock}</span>` : ""}
+          </label>`).join("")}
+      </fieldset>
+      <p class="sheet-selection" role="status">사이즈를 선택해주세요</p>
+      <div class="bottom-bar">
+        <button class="btn line" onclick="addToCart(false)" disabled>장바구니</button>
+        <button class="btn" onclick="addToCart(true)" disabled>바로 구매</button>
+      </div>
+    </div>
+  </dialog>`;
 }
 
 function addToCart(buyNow) {
-  if (!state.selectedSize) { state.warn = true; render(); return; }
+  if (!state.selectedSize) return;
   const item = state.cart.find((i) => i.id === state.productId && i.size === state.selectedSize);
   if (item) item.qty += 1; else state.cart.push({ id: state.productId, size: state.selectedSize, qty: 1 });
   if (state.productId === "denim") {
     logDenimEvent("cart_add", { size: state.selectedSize, source: buyNow ? "buy_now" : "cart_button" });
   }
+  closeSheet();
   if (buyNow) { go("cart"); return; }
-  closeSheet(); toast("장바구니에 담았어요");
+  render();
+  document.querySelector(".open-sheet").focus({ preventScroll: true });
+  toast("장바구니에 담았어요");
 }
 
 // ===================================================
@@ -465,16 +504,19 @@ function render() {
   const app = document.getElementById("app");
   guideObserver?.disconnect();
   app.innerHTML = pages[state.page]();
-  const guide = app.querySelector(".size-guide");
-  if (!guide) return;
+  const guides = app.querySelectorAll(".size-guide");
+  if (!guides.length) return;
 
-  guide.querySelector("summary").addEventListener("click", () => {
-    state.guideOpen = !guide.open;
-    logDenimEvent("size_guide_click", { action: state.guideOpen ? "open" : "close" });
-  });
-  if (state.sheetOpen) return;
+  for (const guide of guides) {
+    guide.querySelector("summary").addEventListener("click", () => {
+      const position = guide.dataset.guidePosition;
+      state.guideOpen[position] = !guide.open;
+      logDenimEvent("size_guide_click", { action: guide.open ? "close" : "open", position });
+    });
+  }
   guideObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
+      const guide = entry.target.closest(".size-guide");
       if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || !guide.open || !guide.isConnected) continue;
       const event = entry.target.dataset.guideEvent;
       if (!seenGuideEvents.has(event)) {
@@ -484,7 +526,7 @@ function render() {
       observer.unobserve(entry.target);
     }
   }, { threshold: 0.25 });
-  guide.querySelectorAll("[data-guide-event]").forEach((section) => guideObserver.observe(section));
+  app.querySelectorAll(".size-guide [data-guide-event]").forEach((section) => guideObserver.observe(section));
 }
 render();
 logDetailView();
