@@ -86,14 +86,14 @@
 
   /* 옵션 시트 */
   body:has(.sheet[open]) { overflow: hidden; }
-  .sheet { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 430px; max-height: 85vh; max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain; background: #FFF; color: #111; border: 0; border-radius: 18px 18px 0 0; }
-  .sheet[open] { animation: sheet-enter 220ms ease-out; }
+  .sheet { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 430px; max-height: 90vh; max-height: 90dvh; overflow: hidden; background: #FFF; color: #111; border: 0; border-radius: 18px 18px 0 0; }
+  .sheet[open] { display: flex; flex-direction: column; animation: sheet-enter 220ms ease-out; }
   .sheet::backdrop { background: rgba(0,0,0,0.45); }
   @keyframes sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
   @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
-  .sheet-content { padding: 10px 16px 0; }
-  .handle { width: 40px; height: 4px; border-radius: 2px; background: #D5D5D5; margin: 0 auto 14px; }
-  .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .sheet-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; }
+  .handle { flex: none; width: 40px; height: 4px; border-radius: 2px; background: #D5D5D5; margin: 10px auto 14px; }
+  .sheet-head { flex: none; display: flex; justify-content: space-between; align-items: center; margin: 0 16px 14px; }
   .sheet-head h2 { font-size: 17px; }
   .sheet-close { width: 44px; height: 44px; font-size: 24px; }
   .sheet-sizes { min-width: 0; border: 0; }
@@ -105,9 +105,10 @@
   .radio .stock { margin-left: auto; font-size: 13px; color: #E5484D; }
   .radio:has(:checked) .stock { color: inherit; }
   .radio:has(:disabled) { color: #999; cursor: default; }
+  .sheet-measurements { margin: 0 0 8px; }
   .sheet-selection { margin: 8px 0 12px; font-size: 14px; }
   .sheet .btn:disabled { background: #E5E5E5; border-color: #E5E5E5; color: #666; cursor: default; }
-  .sheet .bottom-bar { position: sticky; transform: none; left: 0; margin: 8px -16px 0; width: auto; }
+  .sheet .bottom-bar { position: static; transform: none; flex: none; margin-top: 8px; }
 
   /* 장바구니 */
   .cart-item { display: flex; gap: 12px; padding: 16px; border-bottom: 1px solid #F0F0F0; }
@@ -333,6 +334,18 @@ function verifiedModelPhotos(models) {
   </section>`;
 }
 
+function hasSizeGuide(p) {
+  return variant === "guide" && p.id === "denim" && Boolean(p.measure);
+}
+
+function MeasurementTable({ cols, rows }, trackView = false) {
+  return `<table ${trackView ? 'data-guide-event="size_measurements_view"' : ""}>
+    <caption>사이즈별 실측 (cm)</caption>
+    <thead><tr><th scope="col">사이즈</th>${cols.map((col) => `<th scope="col">${col}</th>`).join("")}</tr></thead>
+    <tbody>${Object.entries(rows).map(([size, values]) => `<tr><th scope="row">${size}</th>${values.map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
+  </table>`;
+}
+
 function SizeGuide(p, position) {
   const { cols, rows } = p.measure;
   const sizes = Object.keys(rows);
@@ -346,11 +359,7 @@ function SizeGuide(p, position) {
       <span class="guide-chevron" aria-hidden="true"></span>
     </summary>
     <div class="guide-content">
-      <table data-guide-event="size_measurements_view">
-        <caption>사이즈별 실측 (cm)</caption>
-        <thead><tr><th scope="col">사이즈</th>${cols.map((col) => `<th scope="col">${col}</th>`).join("")}</tr></thead>
-        <tbody>${sizes.map((size) => `<tr><th scope="row">${size}</th>${rows[size].map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
-      </table>
+      ${MeasurementTable(p.measure, true)}
       ${verifiedModelPhotos(p.verifiedModelFits)}
     </div>
   </details>`;
@@ -358,7 +367,7 @@ function SizeGuide(p, position) {
 
 function DetailPage() {
   const p = findProduct(state.productId);
-  const showGuide = variant === "guide" && p.id === "denim" && p.measure;
+  const showGuide = hasSizeGuide(p);
   const detailImages = Array.from({ length: 12 }, (_, i) => `<div class="detail-img">상세 이미지 ${i + 1}/12</div>`).join("");
   const sizeTable = p.measure && !showGuide ? `
     <div class="size-table">
@@ -422,12 +431,12 @@ function pickSize(size) {
 
 function OptionSheet(p) {
   return `<dialog class="sheet" aria-labelledby="sheet-title">
+    <div class="handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="sheet-title">옵션 선택</h2>
+      <button type="button" class="sheet-close" aria-label="닫기" onclick="closeSheet()" autofocus>×</button>
+    </div>
     <div class="sheet-content">
-      <div class="handle" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <h2 id="sheet-title">옵션 선택</h2>
-        <button type="button" class="sheet-close" aria-label="닫기" onclick="closeSheet()" autofocus>×</button>
-      </div>
       <fieldset class="sheet-sizes">
         <legend class="label">사이즈</legend>
         ${p.sizes.map((s) => `
@@ -436,11 +445,19 @@ function OptionSheet(p) {
             ${s.size}${s.stock !== "있음" ? `<span class="stock">${s.stock}</span>` : ""}
           </label>`).join("")}
       </fieldset>
+      ${hasSizeGuide(p) ? `
+        <details class="size-guide sheet-measurements">
+          <summary>
+            <strong>사이즈 실측표 보기</strong>
+            <span class="guide-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="guide-content">${MeasurementTable(p.measure)}</div>
+        </details>` : ""}
       <p class="sheet-selection" role="status">사이즈를 선택해주세요</p>
-      <div class="bottom-bar">
-        <button class="btn line" onclick="addToCart(false)" disabled>장바구니</button>
-        <button class="btn" onclick="addToCart(true)" disabled>바로 구매</button>
-      </div>
+    </div>
+    <div class="bottom-bar">
+      <button class="btn line" onclick="addToCart(false)" disabled>장바구니</button>
+      <button class="btn" onclick="addToCart(true)" disabled>바로 구매</button>
     </div>
   </dialog>`;
 }
