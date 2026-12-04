@@ -70,7 +70,7 @@
   .fit-descriptions li { padding: 12px 4px; }
   .fit-descriptions li + li { border-top: 1px solid #D9DEE7; }
   .fit-descriptions h3 { font-size: 14px; }
-  .fit-descriptions p { margin-top: 4px; color: #465671; font-size: 14px; line-height: 1.6; }
+  .fit-descriptions p { margin-top: 4px; color: #465671; font-size: 14px; line-height: 1.6; white-space: pre-line; }
   .fit-summary { padding: 14px 16px; }
   .fit-summary h2 { font-size: 16px; }
   .fit-summary p { margin-top: 8px; color: #465671; font-size: 14px; line-height: 1.5; }
@@ -146,70 +146,74 @@
 <body>
 <div id="app"></div>
 
-<script>
-// ===================================================
-// 1. 상품 데이터 (실습용 가상 데이터)
-//    measure: 실측 사이즈(cm) / model: 모델 착용 정보
-//    sizeReview: 사이즈 후기 요약 / exchangeFree: 사이즈 교환 무료 여부
-// ===================================================
-const PRODUCTS = [
+<!-- 고객 상세페이지와 운영자 페이지가 공유하는 기존 상품 데이터 -->
+<script id="product-catalog" type="application/json">
+[
   {
-    id: "denim", category: "하의", brand: "데일리핏 스탠다드", name: "와이드 데님 팬츠",
-    price: 49900, discount: 20, rating: 4.6, reviews: 128, shape: "pants", color: "#4A6A9A",
-    sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "있음" }, { size: "L", stock: "품절 임박" }],
-    measure: { cols: ["허리", "허벅지", "밑위", "총장"], rows: { S: [72, 31, 28, 100], M: [76, 32.5, 29, 101], L: [80, 34, 30, 102] } },
-    model: { height: 168, weight: 54, size: "M" },
-    // 실제 촬영과 신체 정보 검증을 마친 경우에만 { height, weight, size, front, side }를 추가합니다.
-    verifiedModelFits: [],
-    sizeReview: { count: 128, small: 62, fit: 31, large: 7,
-      similar: [
-        { body: "165cm · 55kg", bought: "M", text: "허리가 살짝 작아요. 평소 M인데 L도 괜찮았을 듯해요." },
-        { body: "168cm · 53kg", bought: "M", text: "길이는 딱 좋고 허리는 조금 타이트해요." },
-        { body: "162cm · 52kg", bought: "L", text: "한 치수 크게 샀더니 편하게 맞아요." }
+    "id": "denim", "category": "하의", "brand": "데일리핏 스탠다드", "name": "와이드 데님 팬츠",
+    "price": 49900, "discount": 20, "rating": 4.6, "reviews": 128, "shape": "pants", "color": "#4A6A9A",
+    "sizes": [{ "size": "S", "stock": "있음" }, { "size": "M", "stock": "있음" }, { "size": "L", "stock": "품절 임박" }],
+    "measure": { "cols": ["허리", "허벅지", "밑위", "총장"], "rows": { "S": [72, 31, 28, 100], "M": [76, 32.5, 29, 101], "L": [80, 34, 30, 102] } },
+    "model": { "height": 168, "weight": 54, "size": "M" },
+    "verifiedModelFits": [],
+    "fitGuide": {
+      "S": {"title":"S SIZE | 세미 와이드 핏","text":"전체적으로 여유는 유지하면서 과하게 크지 않은 실루엣입니다. 발목을 자연스럽게 덮는 기장으로 깔끔하고 균형 잡힌 와이드 핏을 연출할 수 있습니다."},
+      "M": {"title":"M SIZE | 와이드 핏","text":"허벅지부터 밑단까지 여유로운 실루엣으로 자연스러운 볼륨감을 연출합니다. 신발 위로 자연스럽게 떨어지는 기장으로 다양한 상의와 편안하게 매치할 수 있습니다."},
+      "L": {"title":"L SIZE | 루즈 와이드 핏","text":"전체적으로 넉넉한 품과 긴 기장감으로 더욱 여유로운 실루엣을 연출합니다. 밑단이 신발을 자연스럽게 덮는 스타일로 트렌디하고 풍성한 와이드 핏을 완성할 수 있습니다."}
+    },
+    "sizeReview": { "count": 128, "small": 62, "fit": 31, "large": 7,
+      "similar": [
+        { "body": "165cm · 55kg", "bought": "M", "text": "허리가 살짝 작아요. 평소 M인데 L도 괜찮았을 듯해요." },
+        { "body": "168cm · 53kg", "bought": "M", "text": "길이는 딱 좋고 허리는 조금 타이트해요." },
+        { "body": "162cm · 52kg", "bought": "L", "text": "한 치수 크게 샀더니 편하게 맞아요." }
       ] },
-    exchangeFree: true
+    "exchangeFree": true
   },
   {
-    id: "tee", category: "상의", brand: "데일리핏 스탠다드", name: "베이직 반팔 티셔츠",
-    price: 19900, discount: 10, rating: 4.7, reviews: 312, shape: "tee", color: "#F4F1EA",
-    sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "있음" }, { size: "L", stock: "있음" }],
-    measure: { cols: ["어깨", "가슴", "총장"], rows: { S: [44, 50, 66], M: [46, 53, 68], L: [48, 56, 70] } },
-    model: null,
-    sizeReview: { count: 96, small: 12, fit: 80, large: 8, similar: [] },
-    exchangeFree: true
+    "id": "tee", "category": "상의", "brand": "데일리핏 스탠다드", "name": "베이직 반팔 티셔츠",
+    "price": 19900, "discount": 10, "rating": 4.7, "reviews": 312, "shape": "tee", "color": "#F4F1EA",
+    "sizes": [{ "size": "S", "stock": "있음" }, { "size": "M", "stock": "있음" }, { "size": "L", "stock": "있음" }],
+    "measure": { "cols": ["어깨", "가슴", "총장"], "rows": { "S": [44, 50, 66], "M": [46, 53, 68], "L": [48, 56, 70] } },
+    "model": null,
+    "sizeReview": { "count": 96, "small": 12, "fit": 80, "large": 8, "similar": [] },
+    "exchangeFree": true
   },
   {
-    id: "shirt", category: "상의", brand: "데일리핏", name: "오버핏 린넨 셔츠",
-    price: 39900, discount: 15, rating: 4.5, reviews: 64, shape: "shirt", color: "#D9E2EC",
-    sizes: [{ size: "M", stock: "있음" }, { size: "L", stock: "있음" }],
-    measure: null, model: { height: 172, weight: 56, size: "M" },
-    sizeReview: { count: 14, small: 20, fit: 70, large: 10, similar: [] },
-    exchangeFree: true
+    "id": "shirt", "category": "상의", "brand": "데일리핏", "name": "오버핏 린넨 셔츠",
+    "price": 39900, "discount": 15, "rating": 4.5, "reviews": 64, "shape": "shirt", "color": "#D9E2EC",
+    "sizes": [{ "size": "M", "stock": "있음" }, { "size": "L", "stock": "있음" }],
+    "measure": null, "model": { "height": 172, "weight": 56, "size": "M" },
+    "sizeReview": { "count": 14, "small": 20, "fit": 70, "large": 10, "similar": [] },
+    "exchangeFree": true
   },
   {
-    id: "cardigan", category: "아우터", brand: "데일리핏", name: "울 블렌드 니트 가디건",
-    price: 59900, discount: 25, rating: 4.8, reviews: 87, shape: "cardigan", color: "#B9A48A",
-    sizes: [{ size: "FREE", stock: "있음" }],
-    measure: { cols: ["어깨", "가슴", "총장"], rows: { FREE: [50, 58, 64] } }, model: { height: 166, weight: 50, size: "FREE" },
-    sizeReview: { count: 87, small: 5, fit: 85, large: 10, similar: [] },
-    exchangeFree: false
+    "id": "cardigan", "category": "아우터", "brand": "데일리핏", "name": "울 블렌드 니트 가디건",
+    "price": 59900, "discount": 25, "rating": 4.8, "reviews": 87, "shape": "cardigan", "color": "#B9A48A",
+    "sizes": [{ "size": "FREE", "stock": "있음" }],
+    "measure": { "cols": ["어깨", "가슴", "총장"], "rows": { "FREE": [50, 58, 64] } }, "model": { "height": 166, "weight": 50, "size": "FREE" },
+    "sizeReview": { "count": 87, "small": 5, "fit": 85, "large": 10, "similar": [] },
+    "exchangeFree": false
   },
   {
-    id: "skirt", category: "하의", brand: "데일리핏", name: "코튼 롱 스커트",
-    price: 34900, discount: 0, rating: 4.4, reviews: 41, shape: "skirt", color: "#2F3A2F",
-    sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "품절" }],
-    measure: null, model: null,
-    sizeReview: { count: 41, small: 30, fit: 60, large: 10, similar: [] },
-    exchangeFree: true
+    "id": "skirt", "category": "하의", "brand": "데일리핏", "name": "코튼 롱 스커트",
+    "price": 34900, "discount": 0, "rating": 4.4, "reviews": 41, "shape": "skirt", "color": "#2F3A2F",
+    "sizes": [{ "size": "S", "stock": "있음" }, { "size": "M", "stock": "품절" }],
+    "measure": null, "model": null,
+    "sizeReview": { "count": 41, "small": 30, "fit": 60, "large": 10, "similar": [] },
+    "exchangeFree": true
   },
   {
-    id: "bag", category: "가방", brand: "데일리핏 데일리", name: "캔버스 숄더백",
-    price: 29900, discount: 30, rating: 4.6, reviews: 205, shape: "bag", color: "#E3D7C1",
-    sizes: [{ size: "ONE SIZE", stock: "있음" }],
-    measure: null, model: null, sizeReview: null,
-    exchangeFree: false
+    "id": "bag", "category": "가방", "brand": "데일리핏 데일리", "name": "캔버스 숄더백",
+    "price": 29900, "discount": 30, "rating": 4.6, "reviews": 205, "shape": "bag", "color": "#E3D7C1",
+    "sizes": [{ "size": "ONE SIZE", "stock": "있음" }],
+    "measure": null, "model": null, "sizeReview": null,
+    "exchangeFree": false
   }
-];
+]
+</script>
+
+<script>
+const PRODUCTS = JSON.parse(document.getElementById("product-catalog").textContent);
 
 // ===================================================
 // 2. 화면 상태
@@ -244,8 +248,43 @@ const state = {
 // ===================================================
 const won = (n) => n.toLocaleString("ko-KR") + "원";
 const salePrice = (p) => Math.round(p.price * (100 - p.discount) / 100 / 100) * 100;
-const findProduct = (id) => PRODUCTS.find((p) => p.id === id);
 const cartCount = () => state.cart.reduce((s, i) => s + i.qty, 0);
+const sizeInfoKeyPrefix = "dailyfit-product-size:v1:";
+
+function readApprovedSizeInfo(saved) {
+  try {
+    return JSON.parse(saved)?.approved ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function findProduct(id) {
+  const product = PRODUCTS.find((p) => p.id === id);
+  if (!product) return;
+  let approved;
+  try {
+    approved = readApprovedSizeInfo(localStorage.getItem(sizeInfoKeyPrefix + id));
+  } catch {
+    return product;
+  }
+  if (!approved) return product;
+
+  return {
+    ...product,
+    name: approved.name,
+    model: approved.model,
+    measure: approved.measure,
+    fitGuide: Object.fromEntries(Object.entries(approved.guide).map(([size, text]) => [
+      size, { title: product.fitGuide?.[size]?.title ?? size + " SIZE", text }
+    ]))
+  };
+}
+
+function escapeHtml(value) {
+  const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(value).replace(/[&<>"']/g, (character) => entities[character]);
+}
 
 // 실습용 이벤트 로그. 고객 식별자 없이 현재 브라우저에만 저장합니다.
 const eventLogKey = "dailyfit-size-guide-events";
@@ -327,7 +366,7 @@ function HomePage() {
       <button class="card" onclick="go('detail','${p.id}')">
         <div class="thumb">${productImage(p, 100)}</div>
         <p class="brand">${p.brand}</p>
-        <p class="name">${p.name}</p>
+        <p class="name">${escapeHtml(findProduct(p.id).name)}</p>
         ${priceRow(p)}
         <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
       </button>`).join("")}
@@ -357,7 +396,7 @@ function verifiedModelPhotos(models) {
 }
 
 function hasSizeGuide(p) {
-  return variant === "guide" && p.id === "denim" && Boolean(p.measure);
+  return variant === "guide" && Boolean(p.fitGuide && p.measure);
 }
 
 function MeasurementTable({ cols, rows }) {
@@ -391,20 +430,13 @@ function SizeGuide(p) {
     </summary>
     <div class="guide-content">
       <ul class="fit-descriptions" data-guide-event="size_fit_description_view">
-        <li>
-          <h3>S SIZE | 세미 와이드 핏</h3>
-          <p>전체적으로 여유는 유지하면서 과하게 크지 않은 실루엣입니다. 발목을 자연스럽게 덮는 기장으로 깔끔하고 균형 잡힌 와이드 핏을 연출할 수 있습니다.</p>
-        </li>
-        <li>
-          <h3>M SIZE | 와이드 핏</h3>
-          <p>허벅지부터 밑단까지 여유로운 실루엣으로 자연스러운 볼륨감을 연출합니다. 신발 위로 자연스럽게 떨어지는 기장으로 다양한 상의와 편안하게 매치할 수 있습니다.</p>
-        </li>
-        <li>
-          <h3>L SIZE | 루즈 와이드 핏</h3>
-          <p>전체적으로 넉넉한 품과 긴 기장감으로 더욱 여유로운 실루엣을 연출합니다. 밑단이 신발을 자연스럽게 덮는 스타일로 트렌디하고 풍성한 와이드 핏을 완성할 수 있습니다.</p>
-        </li>
+        ${Object.values(p.fitGuide).map(({ title, text }) => `
+          <li>
+            <h3>${title}</h3>
+            <p>${escapeHtml(text)}</p>
+          </li>`).join("")}
       </ul>
-      ${verifiedModelPhotos(p.verifiedModelFits)}
+      ${verifiedModelPhotos(p.verifiedModelFits ?? [])}
     </div>
   </details>`;
 }
@@ -424,7 +456,7 @@ function DetailPage() {
     <div class="hero">${productImage(p, 220)}<span class="counter">1/5</span></div>
     <div class="info">
       <p class="brand">${p.brand} ›</p>
-      <p class="name">${p.name}</p>
+      <p class="name">${escapeHtml(p.name)}</p>
       ${p.discount ? `<p class="origin">${won(p.price)}</p>` : ""}
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
@@ -468,6 +500,10 @@ function closeSheet() {
 function pickSize(size) {
   if (state.productId === "denim") logDenimEvent("size_select", { size });
   state.selectedSize = size;
+  showSelectedSize(size);
+}
+
+function showSelectedSize(size) {
   const sheet = document.querySelector(".sheet");
   sheet.querySelectorAll(".radio input").forEach((option) => {
     option.closest(".radio").classList.toggle("is-selected", option.checked);
@@ -539,7 +575,7 @@ function CartPage() {
     ${state.cart.map((i, idx) => { const p = findProduct(i.id); return `
       <div class="cart-item">
         <div class="thumb">${productImage(p, 50)}</div>
-        <div class="tx"><p>${p.name}</p><p class="op">${i.size} · ${won(salePrice(p))}</p>
+        <div class="tx"><p>${escapeHtml(p.name)}</p><p class="op">${i.size} · ${won(salePrice(p))}</p>
           <div class="qty"><button onclick="changeQty(${idx},-1)">−</button><span>${i.qty}</span><button onclick="changeQty(${idx},1)">+</button></div>
         </div>
         <button class="remove" onclick="removeItem(${idx})">삭제</button>
@@ -574,15 +610,17 @@ function render() {
   const guide = app.querySelector("details[data-guide-position]");
   if (!guide) return;
 
+  const trackGuide = state.productId === "denim";
   guide.querySelector("summary").addEventListener("click", () => {
     state.guideOpen = !guide.open;
-    logDenimEvent("size_guide_click", { action: guide.open ? "close" : "open", position: guide.dataset.guidePosition });
+    if (trackGuide) logDenimEvent("size_guide_click", { action: guide.open ? "close" : "open", position: guide.dataset.guidePosition });
   });
   app.querySelector(".size-guide-link a").addEventListener("click", () => {
-    if (!guide.open) logDenimEvent("size_guide_click", { action: "open", position: guide.dataset.guidePosition });
+    if (trackGuide && !guide.open) logDenimEvent("size_guide_click", { action: "open", position: guide.dataset.guidePosition });
     guide.open = true;
     state.guideOpen = true;
   });
+  if (!trackGuide) return;
   guideObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
       if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || !entry.target.isConnected) continue;
@@ -597,6 +635,32 @@ function render() {
   }, { threshold: 0.25 });
   app.querySelectorAll(".size-guide [data-guide-event]").forEach((section) => guideObserver.observe(section));
 }
+
+window.addEventListener("storage", (event) => {
+  if (event.storageArea !== localStorage || event.key !== sizeInfoKeyPrefix + state.productId || state.page !== "detail") return;
+  if (JSON.stringify(readApprovedSizeInfo(event.oldValue)) === JSON.stringify(readApprovedSizeInfo(event.newValue))) return;
+
+  const sheet = document.querySelector(".sheet");
+  const measurementsOpen = sheet?.querySelector(".sheet-measurements")?.open;
+  const sheetScroll = sheet?.querySelector(".sheet-content").scrollTop;
+  const pageScroll = window.scrollY;
+  render();
+  window.scrollTo(0, pageScroll);
+  if (!sheet) return;
+
+  openSheet();
+  const updatedSheet = document.querySelector(".sheet");
+  if (state.selectedSize) {
+    const option = Array.from(updatedSheet.querySelectorAll(".radio input")).find((input) => input.value === state.selectedSize);
+    if (option) {
+      option.checked = true;
+      showSelectedSize(state.selectedSize);
+    }
+  }
+  const measurements = updatedSheet.querySelector(".sheet-measurements");
+  if (measurements) measurements.open = Boolean(measurementsOpen);
+  updatedSheet.querySelector(".sheet-content").scrollTop = sheetScroll;
+});
 render();
 logDetailView();
 </script>
