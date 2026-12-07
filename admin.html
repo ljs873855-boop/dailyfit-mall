@@ -145,7 +145,7 @@
     <section class="card" aria-labelledby="measure-heading">
       <div class="section-header">
         <h2 id="measure-heading">실측 사이즈표</h2>
-        <p class="muted">단위(cm)</p>
+        <p class="muted">단위(cm) · 엉덩이와 밑단은 선택 입력</p>
       </div>
       <fieldset aria-labelledby="measure-heading">
         <div class="table-scroll" role="region" aria-labelledby="measure-heading" tabindex="0">
@@ -175,6 +175,7 @@
 const keyPrefix = "dailyfit-product-size:v1:";
 const sizes = ["S", "M", "L"];
 const columns = ["허리", "엉덩이", "허벅지", "밑위", "밑단", "총장"];
+const optionalColumns = new Set(["엉덩이", "밑단"]);
 const statusLabels = { empty: "미입력", pending: "검수 대기", approved: "검수 완료", changes: "수정 요청" };
 const measurementError = "숫자(cm)로 입력해주세요";
 const byId = (id) => document.getElementById(id);
@@ -186,7 +187,7 @@ byId("measure-rows").innerHTML = sizes.map((size) => `
   <tr><th scope="row">${size}</th>${columns.map((column, index) => {
     const name = `measure-${size}-${index}`;
     return `<td>
-      <input name="${name}" inputmode="decimal" required aria-label="${size} ${column}" aria-describedby="${name}-error">
+      <input name="${name}" inputmode="decimal" ${optionalColumns.has(column) ? "" : "required"} aria-label="${size} ${column}" aria-describedby="${name}-error">
       <span class="error" id="${name}-error" hidden>${measurementError}</span>
     </td>`;
   }).join("")}</tr>`).join("");
@@ -291,7 +292,8 @@ function showFieldError(field, invalid) {
 }
 
 function validate() {
-  let valid = fields.every((field) => field.value.trim() !== "") && sizes.includes(form.elements.namedItem("size").value);
+  let valid = fields.every((field) => !field.required || field.value.trim() !== "") &&
+    sizes.includes(form.elements.namedItem("size").value);
   for (const name of ["height", "weight"]) {
     const field = form.elements.namedItem(name);
     const invalid = field.validity.badInput || (field.value !== "" && !(field.valueAsNumber > 0));
@@ -338,7 +340,10 @@ function approve() {
     measure: {
       cols: columns,
       rows: Object.fromEntries(sizes.map((size) => [
-        size, columns.map((_, index) => Number(draft[`measure-${size}-${index}`]))
+        size, columns.map((_, index) => {
+          const value = draft[`measure-${size}-${index}`]?.trim();
+          return value ? Number(value) : null;
+        })
       ]))
     }
   };

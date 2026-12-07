@@ -263,6 +263,18 @@ function readApprovedSizeInfo(saved) {
   }
 }
 
+function visibleMeasurements({ cols, rows }) {
+  const visibleIndexes = cols.map((_, index) => index).filter((index) =>
+    Object.values(rows).some((values) => values[index] != null)
+  );
+  return {
+    cols: visibleIndexes.map((index) => cols[index]),
+    rows: Object.fromEntries(Object.entries(rows).map(([size, values]) => [
+      size, visibleIndexes.map((index) => values[index] ?? null)
+    ]))
+  };
+}
+
 function findProduct(id) {
   const product = PRODUCTS.find((p) => p.id === id);
   if (!product) return;
@@ -278,7 +290,7 @@ function findProduct(id) {
     ...product,
     name: approved.name,
     model: approved.model,
-    measure: approved.measure,
+    measure: approved.measure && visibleMeasurements(approved.measure),
     fitGuide: Object.fromEntries(Object.entries(approved.guide).map(([size, text]) => [
       size, { title: product.fitGuide?.[size]?.title ?? size + " SIZE", text }
     ]))
@@ -407,7 +419,7 @@ function MeasurementTable({ cols, rows }) {
   return `<table>
     <caption>사이즈별 실측 (cm)</caption>
     <thead><tr><th scope="col">사이즈</th>${cols.map((col) => `<th scope="col">${col}</th>`).join("")}</tr></thead>
-    <tbody>${Object.entries(rows).map(([size, values]) => `<tr data-measure-size="${size}"><th scope="row">${size}</th>${values.map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
+    <tbody>${Object.entries(rows).map(([size, values]) => `<tr data-measure-size="${size}"><th scope="row">${size}</th>${values.map((value) => `<td>${value ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody>
   </table>`;
 }
 
@@ -456,7 +468,7 @@ function DetailPage() {
     <div class="size-table">
       <h4>실측 사이즈 (cm)</h4>
       <table><tr><th>사이즈</th>${p.measure.cols.map((c) => `<th>${c}</th>`).join("")}</tr>
-      ${Object.entries(p.measure.rows).map(([s, v]) => `<tr><td>${s}</td>${v.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}
+      ${Object.entries(p.measure.rows).map(([s, v]) => `<tr><td>${s}</td>${v.map((x) => `<td>${x ?? "—"}</td>`).join("")}</tr>`).join("")}
       </table>
     </div>` : "";
   return `${topBar(true)}
