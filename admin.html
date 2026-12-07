@@ -145,9 +145,9 @@
     <section class="card" aria-labelledby="measure-heading">
       <div class="section-header">
         <h2 id="measure-heading">실측 사이즈표</h2>
-        <p class="muted">단위(cm) · 엉덩이와 밑단은 선택 입력</p>
+        <p class="muted" id="measure-note"></p>
       </div>
-      <fieldset aria-labelledby="measure-heading">
+      <fieldset id="measure-fields" aria-labelledby="measure-heading">
         <div class="table-scroll" role="region" aria-labelledby="measure-heading" tabindex="0">
           <table aria-labelledby="measure-heading">
             <thead><tr id="measure-columns"><th scope="col">사이즈</th></tr></thead>
@@ -174,33 +174,93 @@
 <script>
 const keyPrefix = "dailyfit-product-size:v1:";
 const sizes = ["S", "M", "L"];
-const columns = ["허리", "엉덩이", "허벅지", "밑위", "밑단", "총장"];
+const legacyColumns = ["허리", "엉덩이", "허벅지", "밑위", "밑단", "총장"];
 const optionalColumns = new Set(["엉덩이", "밑단"]);
 const statusLabels = { empty: "미입력", pending: "검수 대기", approved: "검수 완료", changes: "수정 요청" };
 const measurementError = "숫자(cm)로 입력해주세요";
 const byId = (id) => document.getElementById(id);
 const form = byId("editor");
 const picker = byId("product");
-
-byId("measure-columns").insertAdjacentHTML("beforeend", columns.map((column) => `<th scope="col">${column}</th>`).join(""));
-byId("measure-rows").innerHTML = sizes.map((size) => `
-  <tr><th scope="row">${size}</th>${columns.map((column, index) => {
-    const name = `measure-${size}-${index}`;
-    return `<td>
-      <input name="${name}" inputmode="decimal" ${optionalColumns.has(column) ? "" : "required"} aria-label="${size} ${column}" aria-describedby="${name}-error">
-      <span class="error" id="${name}-error" hidden>${measurementError}</span>
-    </td>`;
-  }).join("")}</tr>`).join("");
-
 const fieldsets = Array.from(form.querySelectorAll("fieldset"));
-const fields = Array.from(form.querySelectorAll("[name]"));
-const measuredFields = fields.filter(({ name }) => name.startsWith("measure-"));
+const modelFields = Array.from(form.querySelectorAll("[name]"));
 const unsaved = new Map();
+let fields = modelFields;
+let measuredFields = [];
+let measurementColumns = [];
+let measurementSizes = [];
+let modelSizes = sizes;
 let products = [];
 let productId;
 let role = "author";
 let record;
 let savedValue;
+
+const measurementName = (size, column) => `measure-${size}-${column}`;
+
+function legacyDraftValue(draft, size, column) {
+  const index = legacyColumns.indexOf(column);
+  return index < 0 ? undefined : draft?.[measurementName(size, index)];
+}
+
+function renderMeasurements(product) {
+  const { draft, approved } = record;
+  const catalog = product.measure;
+  const saved = approved?.measure;
+  const columns = new Set(product.id === "denim" ? legacyColumns : catalog?.cols);
+  const rowSizes = new Set(Object.keys(catalog?.rows ?? {}));
+  for (const column of saved?.cols ?? []) columns.add(column);
+  for (const size of Object.keys(saved?.rows ?? {})) rowSizes.add(size);
+  for (const size of sizes) {
+    for (const column of legacyColumns) {
+      if (draft?.[measurementName(size, column)] || legacyDraftValue(draft, size, column)) {
+        columns.add(column);
+        rowSizes.add(size);
+      }
+    }
+  }
+  measurementColumns = [...columns];
+  measurementSizes = [...rowSizes];
+  const hasMeasurements = columns.size > 0 && rowSizes.size > 0;
+  const optional = measurementColumns.filter((column) => optionalColumns.has(column));
+  byId("measure-fields").hidden = !hasMeasurements;
+  byId("measure-note").textContent = hasMeasurements
+    ? ["단위(cm)", optional.length && `${optional.join(", ")} 선택 입력`].filter(Boolean).join(" · ")
+    : "등록된 실측 정보가 없습니다.";
+
+  const header = byId("measure-columns");
+  const rows = byId("measure-rows");
+  header.replaceChildren(header.firstElementChild);
+  rows.replaceChildren();
+  for (const column of measurementColumns) {
+    const heading = document.createElement("th");
+    heading.scope = "col";
+    heading.textContent = column;
+    header.append(heading);
+  }
+  for (const [rowIndex, size] of measurementSizes.entries()) {
+    const row = rows.insertRow();
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    heading.textContent = size;
+    row.append(heading);
+    for (const [columnIndex, column] of measurementColumns.entries()) {
+      const input = document.createElement("input");
+      const error = document.createElement("span");
+      input.name = measurementName(size, column);
+      input.inputMode = "decimal";
+      input.required = !optionalColumns.has(column);
+      input.setAttribute("aria-label", `${size} ${column}`);
+      error.id = `measure-error-${rowIndex}-${columnIndex}`;
+      error.className = "error";
+      error.hidden = true;
+      error.textContent = measurementError;
+      input.setAttribute("aria-describedby", error.id);
+      row.insertCell().append(input, error);
+    }
+  }
+  measuredFields = Array.from(rows.querySelectorAll("input"));
+  fields = [...modelFields, ...measuredFields];
+}
 
 function showFeedback(message, error = false) {
   byId("feedback").textContent = message;
@@ -225,13 +285,13 @@ function loadRecord() {
   }
 }
 
-function storedFields() {
-  const product = products.find(({ id }) => id === productId);
-  const { approved, draft } = record;
-  if (draft) return draft;
+function measurementValue(measure, size, column) {
+  return measure?.rows[size]?.[measure.cols.indexOf(column)];
+}
 
+function storedFields(product) {
+  const { approved, draft } = record;
   const model = approved?.model ?? product.model;
-  const measure = approved?.measure ?? product.measure;
   const values = {
     productNumber: approved?.productNumber ?? product.id,
     name: approved?.name ?? product.name,
@@ -241,23 +301,29 @@ function storedFields() {
   };
   for (const size of sizes) {
     values[`guide-${size}`] = approved?.guide[size] ?? product.fitGuide?.[size]?.text;
-    columns.forEach((column, index) => {
-      const sourceIndex = measure?.cols.indexOf(column) ?? -1;
-      values[`measure-${size}-${index}`] = measure?.rows[size]?.[sourceIndex];
-    });
   }
-  return values;
+  for (const size of measurementSizes) {
+    for (const column of measurementColumns) {
+      const name = measurementName(size, column);
+      const saved = measurementValue(approved?.measure, size, column);
+      values[name] = legacyDraftValue(draft, size, column) ??
+        (saved === undefined ? measurementValue(product.measure, size, column) : saved);
+    }
+  }
+  return { ...values, ...draft };
 }
 
 function render() {
   const pending = record.status === "pending";
   const editable = role === "author" && !pending;
-  const values = (editable && unsaved.get(productId)) || storedFields();
+  const product = products.find(({ id }) => id === productId);
+  renderMeasurements(product);
+  const values = (editable && unsaved.get(productId)) || storedFields(product);
+  modelSizes = [...new Set([...sizes, ...product.sizes.map(({ size }) => size)])];
   const sizeSelect = form.elements.namedItem("size");
-  sizeSelect.querySelector("[data-legacy]")?.remove();
-  if (values.size && !sizes.includes(values.size)) {
+  sizeSelect.replaceChildren(new Option("선택", ""), ...modelSizes.map((size) => new Option(size, size)));
+  if (values.size && !modelSizes.includes(values.size)) {
     const legacy = new Option(values.size, values.size);
-    legacy.dataset.legacy = "";
     legacy.disabled = true;
     sizeSelect.add(legacy);
   }
@@ -293,7 +359,7 @@ function showFieldError(field, invalid) {
 
 function validate() {
   let valid = fields.every((field) => !field.required || field.value.trim() !== "") &&
-    sizes.includes(form.elements.namedItem("size").value);
+    modelSizes.includes(form.elements.namedItem("size").value);
   for (const name of ["height", "weight"]) {
     const field = form.elements.namedItem(name);
     const invalid = field.validity.badInput || (field.value !== "" && !(field.valueAsNumber > 0));
@@ -331,21 +397,20 @@ function persist(nextRecord, message) {
 
 function approve() {
   if (role !== "reviewer" || record.status !== "pending") return;
-  const draft = record.draft;
+  const draft = fieldValues();
+  const rows = Object.fromEntries(measurementSizes.map((size) => [
+    size, measurementColumns.map((column) => {
+      const value = draft[measurementName(size, column)].trim();
+      return value ? Number(value) : null;
+    })
+  ]));
   const approved = {
     productNumber: draft.productNumber.trim(),
     name: draft.name.trim(),
     model: { height: Number(draft.height), weight: Number(draft.weight), size: draft.size },
     guide: Object.fromEntries(sizes.map((size) => [size, draft[`guide-${size}`].trim()])),
-    measure: {
-      cols: columns,
-      rows: Object.fromEntries(sizes.map((size) => [
-        size, columns.map((_, index) => {
-          const value = draft[`measure-${size}-${index}`]?.trim();
-          return value ? Number(value) : null;
-        })
-      ]))
-    }
+    measure: measuredFields.some((field) => field.value.trim())
+      ? { cols: measurementColumns, rows } : null
   };
   persist({ status: "approved", approved, draft: null }, "승인한 정보가 고객 상세페이지에 반영되었습니다.");
 }
