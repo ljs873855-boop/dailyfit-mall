@@ -65,7 +65,8 @@
   .guide-content th, .guide-content td { border-color: #D9DEE7; }
   .guide-content th { background: #EDF1F7; }
   .guide-content tbody tr:nth-child(even) td { background: #F7F9FC; }
-  #denim-size-guide { scroll-margin-top: 64px; }
+  #denim-size-guide, #denim-size-measurements { scroll-margin-top: 64px; }
+  #denim-size-measurements { overflow-x: auto; }
   .fit-descriptions { list-style: none; }
   .fit-descriptions li { padding: 12px 4px; }
   .fit-descriptions li + li { border-top: 1px solid #D9DEE7; }
@@ -220,7 +221,10 @@ const PRODUCTS = JSON.parse(document.getElementById("product-catalog").textConte
 // ===================================================
 const params = new URLSearchParams(location.search);
 const variant = params.get("variant") === "control" ? "control" : "guide";
-const initialProduct = PRODUCTS.find((product) => product.id === params.get("product"));
+const measurementHash = "#denim-size-measurements";
+const measurementLink = variant === "guide" && location.hash === measurementHash;
+const initialProductId = params.get("product") ?? (measurementLink ? "denim" : null);
+const initialProduct = PRODUCTS.find((product) => product.id === initialProductId);
 function takeCatalogCart() {
   if (initialProduct?.id !== "denim" || variant !== "guide") return [];
   try {
@@ -236,7 +240,7 @@ function takeCatalogCart() {
 const state = {
   page: initialProduct ? "detail" : "home",
   productId: initialProduct?.id ?? null,
-  guideOpen: location.hash === "#denim-size-guide",
+  guideOpen: measurementLink || location.hash === "#denim-size-guide",
   category: "전체",
   selectedSize: null,
   cart: takeCatalogCart(), // { id, size, qty }
@@ -429,6 +433,9 @@ function SizeGuide(p) {
       <span class="guide-chevron" aria-hidden="true"></span>
     </summary>
     <div class="guide-content">
+      <div id="denim-size-measurements" tabindex="-1">
+        ${MeasurementTable(p.measure)}
+      </div>
       <ul class="fit-descriptions" data-guide-event="size_fit_description_view">
         ${Object.values(p.fitGuide).map(({ title, text }) => `
           <li>
@@ -461,7 +468,7 @@ function DetailPage() {
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
     </div>${showGuide ? `${FitSummary(p.model)}
-    <p class="size-guide-link"><a href="#denim-size-guide">사이즈표 바로가기</a></p>` : ""}
+    <p class="size-guide-link"><a href="${measurementHash}">사이즈표 바로가기</a></p>` : ""}
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
     ${sizeTable}
