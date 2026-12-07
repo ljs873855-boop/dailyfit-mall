@@ -47,6 +47,10 @@
   .fields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .picker { max-width: 355px; margin-bottom: 18px; }
+  .product-tools, .product-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .product-tools { margin-bottom: 18px; justify-content: space-between; }
+  .jump-link { color: #264f86; font-size: .875rem; font-weight: 650; text-underline-offset: .2em; }
+  #measure-heading { scroll-margin-top: 16px; }
   .field-label { display: block; margin-bottom: 6px; font-size: .875rem; font-weight: 650; }
   input, select, textarea { display: block; width: 100%; padding: 9px 11px; min-height: 42px; }
   textarea { min-height: 124px; resize: vertical; }
@@ -55,24 +59,42 @@
   .error { display: block; margin-top: 4px; color: var(--error); font-size: .78rem; }
   .muted { color: var(--muted); font-size: .875rem; }
   .table-scroll { overflow-x: auto; }
-  table { width: 100%; min-width: 620px; border-collapse: collapse; table-layout: fixed; text-align: center; }
+  table { width: 100%; min-width: var(--measure-min-width, 0); border-collapse: separate; border-spacing: 0; table-layout: fixed; text-align: center; }
   thead { background: #edf1f6; }
   th { font-size: .85rem; padding: 10px 5px; }
-  th:first-child { width: 62px; }
+  th:first-child { width: 66px; }
   td { padding: 8px 5px; vertical-align: top; }
-  tbody tr { border-bottom: 1px solid #e6ebf1; }
+  tbody tr > * { border-bottom: 1px solid #e6ebf1; }
   td input { text-align: center; font-variant-numeric: tabular-nums; }
   .context { margin-top: 12px; }
-  .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .footer { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
   .actions { display: flex; gap: 8px; margin-left: auto; }
-  #feedback { color: var(--muted); font-size: .9rem; }
+  .action-note { flex: 1 1 260px; font-size: .875rem; color: var(--muted); }
+  .action-note ul { margin: 4px 0 0; padding-inline-start: 1.25em; }
+  .scroll-tip { display: none; }
+  #feedback { margin-top: 8px; color: var(--muted); font-size: .9rem; }
   #feedback[data-error="true"] { color: var(--error); }
+  dialog { max-width: min(440px, calc(100% - 32px)); padding: 22px; color: var(--text); border: 1px solid var(--line); border-radius: 12px; }
+  dialog::backdrop { background: rgba(23, 36, 60, .5); }
+  dialog p { margin: 10px 0 18px; }
+  dialog .actions { justify-content: flex-end; }
+  .danger { background: var(--error); color: #fff; border-color: var(--error); }
   @media (max-width: 640px) {
     .wrap { width: calc(100% - 24px); }
     .header-inner { padding-block: 16px; }
     .fields.two, .fields.guides { grid-template-columns: 1fr; }
     .fields.model { gap: 8px; }
     .fields.model input, .fields.model select { padding-inline: 6px; }
+    .table-scroll[data-scrollable="true"] th:first-child { position: sticky; left: 0; z-index: 1; }
+    .table-scroll[data-scrollable="true"] thead th:first-child { background: #edf1f6; }
+    .table-scroll[data-scrollable="true"] tbody th:first-child { background: #fff; }
+    .table-scroll[data-scrollable="true"] + .scroll-tip { display: block; margin-top: 8px; }
+    td input { padding-inline: 4px; }
+  }
+  @media (max-width: 400px) {
+    .header-inner { flex-wrap: wrap; gap: 10px; }
+    .header-inner > div { flex-basis: 100%; }
+    #reset { margin-left: auto; }
   }
 </style>
 </head>
@@ -86,7 +108,7 @@
         <button type="button" id="reviewer" aria-pressed="false">검토자</button>
       </div>
     </div>
-    <button type="button" id="reset" disabled>데이터 초기화</button>
+    <button type="button" id="reset" disabled>전체 상품 초기화</button>
   </div>
 </header>
 
@@ -95,11 +117,18 @@
     <section class="card" aria-labelledby="product-heading">
       <div class="section-header">
         <h2 id="product-heading">상품 정보</h2>
-        <span id="status" class="badge" role="status"></span>
       </div>
       <div class="picker">
         <label class="field-label" for="product">관리할 상품</label>
         <select id="product"></select>
+      </div>
+      <div class="product-tools">
+        <div class="product-status" role="status">
+          <span id="measurement-status" class="badge"></span>
+          <span id="status" class="badge"></span>
+          <span id="edit-status" class="badge pending" hidden></span>
+        </div>
+        <a class="jump-link" href="#measure-heading">실측표 바로가기</a>
       </div>
       <fieldset class="fields two" aria-labelledby="product-heading">
         <label><span class="field-label">상품 번호</span><input name="productNumber" required></label>
@@ -108,8 +137,27 @@
       <p class="muted context" id="context" hidden></p>
     </section>
 
+    <section class="card" aria-labelledby="measure-heading">
+      <div class="section-header">
+        <h2 id="measure-heading" tabindex="-1">실측 사이즈표</h2>
+        <p class="muted" id="measure-note"></p>
+      </div>
+      <fieldset id="measure-fields" aria-labelledby="measure-heading">
+        <div class="table-scroll" role="region" aria-labelledby="measure-heading" tabindex="0">
+          <table aria-labelledby="measure-heading">
+            <thead><tr id="measure-columns"><th scope="col">사이즈</th></tr></thead>
+            <tbody id="measure-rows"></tbody>
+          </table>
+        </div>
+        <p class="muted scroll-tip">좌우로 밀어 실측 항목을 더 확인할 수 있습니다.</p>
+      </fieldset>
+    </section>
+
     <section class="card" aria-labelledby="model-heading">
-      <div class="section-header"><h2 id="model-heading">모델 착용 정보</h2></div>
+      <div class="section-header">
+        <h2 id="model-heading">모델 착용 정보</h2>
+        <p class="muted" id="model-note"></p>
+      </div>
       <fieldset class="fields three model" aria-labelledby="model-heading">
         <label>
           <span class="field-label">모델 키(cm)</span>
@@ -134,33 +182,18 @@
     </section>
 
     <section class="card" aria-labelledby="guide-heading">
-      <div class="section-header"><h2 id="guide-heading">사이즈 추천 가이드</h2></div>
-      <fieldset class="fields three guides" aria-labelledby="guide-heading">
-        <label><span class="field-label">S 추천 가이드</span><textarea name="guide-S" required></textarea></label>
-        <label><span class="field-label">M 추천 가이드</span><textarea name="guide-M" required></textarea></label>
-        <label><span class="field-label">L 추천 가이드</span><textarea name="guide-L" required></textarea></label>
-      </fieldset>
-    </section>
-
-    <section class="card" aria-labelledby="measure-heading">
       <div class="section-header">
-        <h2 id="measure-heading">실측 사이즈표</h2>
-        <p class="muted" id="measure-note"></p>
+        <h2 id="guide-heading">사이즈 추천 가이드</h2>
+        <p class="muted" id="guide-note"></p>
       </div>
-      <fieldset id="measure-fields" aria-labelledby="measure-heading">
-        <div class="table-scroll" role="region" aria-labelledby="measure-heading" tabindex="0">
-          <table aria-labelledby="measure-heading">
-            <thead><tr id="measure-columns"><th scope="col">사이즈</th></tr></thead>
-            <tbody id="measure-rows"></tbody>
-          </table>
-        </div>
-      </fieldset>
+      <fieldset class="fields three guides" id="guide-fields" aria-labelledby="guide-heading"></fieldset>
     </section>
 
     <div class="footer">
+      <div class="action-note" id="submit-reason" aria-live="polite" hidden></div>
       <div class="actions" id="author-actions">
         <button type="button" id="save">임시 저장</button>
-        <button type="button" class="primary" id="submit">검수 요청</button>
+        <button type="button" class="primary" id="submit" aria-describedby="submit-reason">검수 요청</button>
       </div>
       <div class="actions" id="reviewer-actions" hidden>
         <button type="button" id="request-changes">수정 요청</button>
@@ -171,24 +204,37 @@
   <p id="feedback" role="status" aria-live="polite"></p>
 </main>
 
+<dialog id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-description">
+  <form method="dialog">
+    <h2 id="reset-title">전체 상품을 초기화할까요?</h2>
+    <p id="reset-description">이 브라우저의 모든 상품에서 작성 중인 변경, 임시 저장, 검수 요청 및 승인 기록을 지웁니다. 초기 상품 데이터로 돌아갑니다.</p>
+    <div class="actions">
+      <button value="cancel" autofocus>취소</button>
+      <button class="danger" value="confirm">전체 초기화</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const keyPrefix = "dailyfit-product-size:v1:";
-const sizes = ["S", "M", "L"];
+const legacySizes = ["S", "M", "L"];
 const legacyColumns = ["허리", "엉덩이", "허벅지", "밑위", "밑단", "총장"];
 const optionalColumns = new Set(["엉덩이", "밑단"]);
-const statusLabels = { empty: "미입력", pending: "검수 대기", approved: "검수 완료", changes: "수정 요청" };
+const reviewLabels = { pending: "검수 대기", approved: "검수 완료", changes: "수정 요청" };
+const modelNames = ["height", "weight", "size"];
 const measurementError = "숫자(cm)로 입력해주세요";
 const byId = (id) => document.getElementById(id);
 const form = byId("editor");
 const picker = byId("product");
 const fieldsets = Array.from(form.querySelectorAll("fieldset"));
-const modelFields = Array.from(form.querySelectorAll("[name]"));
+const baseFields = Array.from(form.querySelectorAll("[name]"));
 const unsaved = new Map();
-let fields = modelFields;
+let fields = baseFields;
 let measuredFields = [];
 let measurementColumns = [];
 let measurementSizes = [];
-let modelSizes = sizes;
+let guideSizes = [];
+let modelRequired = false;
 let products = [];
 let productId;
 let role = "author";
@@ -210,7 +256,7 @@ function renderMeasurements(product) {
   const rowSizes = new Set(Object.keys(catalog?.rows ?? {}));
   for (const column of saved?.cols ?? []) columns.add(column);
   for (const size of Object.keys(saved?.rows ?? {})) rowSizes.add(size);
-  for (const size of sizes) {
+  for (const size of legacySizes) {
     for (const column of legacyColumns) {
       if (draft?.[measurementName(size, column)] || legacyDraftValue(draft, size, column)) {
         columns.add(column);
@@ -229,6 +275,11 @@ function renderMeasurements(product) {
 
   const header = byId("measure-columns");
   const rows = byId("measure-rows");
+  const tableRegion = rows.closest(".table-scroll");
+  const wideTable = measurementColumns.length > 3;
+  tableRegion.dataset.scrollable = String(wideTable);
+  tableRegion.style.setProperty("--measure-min-width", wideTable ? `${Math.max(620, (measurementColumns.length + 1) * 82)}px` : "0");
+  tableRegion.scrollLeft = 0;
   header.replaceChildren(header.firstElementChild);
   rows.replaceChildren();
   for (const column of measurementColumns) {
@@ -259,7 +310,34 @@ function renderMeasurements(product) {
     }
   }
   measuredFields = Array.from(rows.querySelectorAll("input"));
-  fields = [...modelFields, ...measuredFields];
+}
+
+function renderGuides(product, saleSizes) {
+  const { approved, draft } = record;
+  // Keep saved guide text from older editors, including sizes outside the current catalog.
+  guideSizes = [...new Set([
+    ...saleSizes,
+    ...Object.keys(product.fitGuide ?? {}),
+    ...Object.keys(approved?.guide ?? {}).filter((size) => approved.guide[size]),
+    ...Object.keys(draft ?? {}).filter((key) => key.startsWith("guide-") && draft[key]).map((key) => key.slice(6))
+  ])];
+  const guideFields = byId("guide-fields");
+  guideFields.replaceChildren();
+  for (const size of guideSizes) {
+    const label = document.createElement("label");
+    const title = document.createElement("span");
+    const input = document.createElement("textarea");
+    title.className = "field-label";
+    title.textContent = `${size} 추천 가이드`;
+    input.name = `guide-${size}`;
+    input.required = saleSizes.includes(size) && Boolean(product.fitGuide?.[size]?.text || approved?.guide?.[size]);
+    label.append(title, input);
+    guideFields.append(label);
+  }
+  const inputs = Array.from(guideFields.querySelectorAll("textarea"));
+  byId("guide-note").textContent = inputs.some((field) => field.required)
+    ? "등록된 판매 사이즈 가이드는 필수 입력입니다." : "추천 가이드가 있는 경우 입력하세요.";
+  fields = [...baseFields, ...measuredFields, ...inputs];
 }
 
 function showFeedback(message, error = false) {
@@ -267,21 +345,13 @@ function showFeedback(message, error = false) {
   byId("feedback").dataset.error = error;
 }
 
-function initialRecord(product) {
-  return {
-    status: product.model || product.measure || product.fitGuide ? "approved" : "empty",
-    draft: null,
-    approved: null
-  };
-}
-
 function loadRecord() {
-  const product = products.find(({ id }) => id === productId);
+  const initial = { status: "empty", draft: null, approved: null };
   savedValue = localStorage.getItem(keyPrefix + productId);
   try {
-    record = JSON.parse(savedValue) ?? initialRecord(product);
+    record = JSON.parse(savedValue) ?? initial;
   } catch {
-    record = initialRecord(product);
+    record = initial;
   }
 }
 
@@ -299,8 +369,8 @@ function storedFields(product) {
     weight: model?.weight,
     size: model?.size
   };
-  for (const size of sizes) {
-    values[`guide-${size}`] = approved?.guide[size] ?? product.fitGuide?.[size]?.text;
+  for (const size of guideSizes) {
+    values[`guide-${size}`] = approved?.guide?.[size] ?? product.fitGuide?.[size]?.text;
   }
   for (const size of measurementSizes) {
     for (const column of measurementColumns) {
@@ -313,26 +383,44 @@ function storedFields(product) {
   return { ...values, ...draft };
 }
 
+function renderEditStatus() {
+  const badge = byId("edit-status");
+  const isEditing = role === "author" && unsaved.has(productId);
+  const isDraft = record.draft && record.status !== "pending";
+  badge.textContent = isEditing ? "저장하지 않은 변경" : isDraft ? "임시 저장됨" : "";
+  badge.hidden = !badge.textContent;
+}
+
 function render() {
   const pending = record.status === "pending";
   const editable = role === "author" && !pending;
   const product = products.find(({ id }) => id === productId);
+  const saleSizes = product.sizes.map(({ size }) => size);
   renderMeasurements(product);
+  renderGuides(product, saleSizes);
   const values = (editable && unsaved.get(productId)) || storedFields(product);
-  modelSizes = [...new Set([...sizes, ...product.sizes.map(({ size }) => size)])];
+  modelRequired = Boolean(record.approved?.model ?? product.model);
+  byId("model-note").textContent = modelRequired ? "키, 몸무게, 착용 사이즈 필수"
+    : "선택 입력 · 입력할 때는 세 항목을 모두 작성하세요.";
   const sizeSelect = form.elements.namedItem("size");
-  sizeSelect.replaceChildren(new Option("선택", ""), ...modelSizes.map((size) => new Option(size, size)));
-  if (values.size && !modelSizes.includes(values.size)) {
-    const legacy = new Option(values.size, values.size);
-    legacy.disabled = true;
-    sizeSelect.add(legacy);
+  sizeSelect.replaceChildren(new Option("선택", ""), ...saleSizes.map((size) => new Option(size, size)));
+  if (values.size && !saleSizes.includes(values.size)) {
+    sizeSelect.add(new Option(`${values.size} (기존 값)`, values.size));
   }
   for (const field of fields) field.value = values[field.name] ?? "";
   for (const fieldset of fieldsets) fieldset.disabled = !editable;
 
   const badge = byId("status");
-  badge.className = `badge ${record.status}`;
-  badge.textContent = statusLabels[record.status];
+  const reviewStatus = record.status === "approved" && !record.approved ? "" : reviewLabels[record.status];
+  const hasOriginalInfo = Boolean(product.measure || product.model || product.fitGuide);
+  badge.className = `badge ${reviewStatus ? record.status : "empty"}`;
+  badge.textContent = reviewStatus || (hasOriginalInfo ? "기존 정보 등록됨" : "기존 정보 미등록");
+  const measure = record.approved ? record.approved.measure : product.measure;
+  const registered = Object.values(measure?.rows ?? {}).some((row) => row.some((value) => value != null));
+  const measurementStatus = byId("measurement-status");
+  measurementStatus.className = `badge ${registered ? "approved" : "empty"}`;
+  measurementStatus.textContent = registered ? "실측 등록됨" : "실측 미등록";
+  renderEditStatus();
   const context = byId("context");
   context.textContent = pending ? "검수가 끝나면 다시 수정할 수 있습니다."
     : record.draft ? "임시 저장한 정보는 승인 후 고객 상세페이지에 반영됩니다." : "";
@@ -358,22 +446,50 @@ function showFieldError(field, invalid) {
 }
 
 function validate() {
-  let valid = fields.every((field) => !field.required || field.value.trim() !== "") &&
-    modelSizes.includes(form.elements.namedItem("size").value);
+  const hasModelInput = modelNames.some((name) => {
+    const field = form.elements.namedItem(name);
+    return field.value !== "" || field.validity.badInput;
+  });
+  for (const name of modelNames) form.elements.namedItem(name).required = modelRequired || hasModelInput;
+
+  const invalidFields = new Set();
   for (const name of ["height", "weight"]) {
     const field = form.elements.namedItem(name);
     const invalid = field.validity.badInput || (field.value !== "" && !(field.valueAsNumber > 0));
     showFieldError(field, invalid);
-    valid = valid && !invalid;
+    if (invalid) invalidFields.add(field);
   }
   for (const field of measuredFields) {
     const value = field.value.trim();
     const number = Number(value);
     const invalid = value !== "" && (!/^\d+(?:\.\d+)?$/.test(value) || number < 1 || number > 200);
     showFieldError(field, invalid);
-    valid = valid && !invalid;
+    if (invalid) invalidFields.add(field);
   }
-  byId("submit").disabled = role !== "author" || record.status === "pending" || !valid;
+  const missing = fields.filter((field) => field.required && !field.value.trim() && !invalidFields.has(field));
+  const blocked = missing.length > 0 || invalidFields.size > 0;
+  const editing = role === "author" && record.status !== "pending";
+  byId("submit").disabled = !editing || blocked;
+  const notes = [];
+  for (const [items, prefix] of [[missing, "입력 필요"], [invalidFields, "값 확인 필요"]]) {
+    const labels = [...items].map((field) => field.getAttribute("aria-label") ||
+      field.labels[0].querySelector(".field-label").textContent);
+    if (labels.length) notes.push(`${prefix} · ${labels.join(", ")}`);
+  }
+  const reason = byId("submit-reason");
+  reason.hidden = !editing || !blocked;
+  if (!reason.hidden && reason.dataset.notes !== notes.join("\n")) {
+    reason.dataset.notes = notes.join("\n");
+    const title = document.createElement("strong");
+    title.textContent = "검수 요청 전 확인할 항목";
+    const list = document.createElement("ul");
+    for (const note of notes) {
+      const item = document.createElement("li");
+      item.textContent = note;
+      list.append(item);
+    }
+    reason.replaceChildren(title, list);
+  }
 }
 
 function persist(nextRecord, message) {
@@ -407,8 +523,10 @@ function approve() {
   const approved = {
     productNumber: draft.productNumber.trim(),
     name: draft.name.trim(),
-    model: { height: Number(draft.height), weight: Number(draft.weight), size: draft.size },
-    guide: Object.fromEntries(sizes.map((size) => [size, draft[`guide-${size}`].trim()])),
+    model: draft.height && draft.weight && draft.size
+      ? { height: Number(draft.height), weight: Number(draft.weight), size: draft.size } : null,
+    guide: Object.fromEntries(guideSizes.map((size) => [size, draft[`guide-${size}`].trim()])
+      .filter(([, text]) => text)),
     measure: measuredFields.some((field) => field.value.trim())
       ? { cols: measurementColumns, rows } : null
   };
@@ -426,6 +544,7 @@ form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("input", (event) => {
   if (role !== "author" || record.status === "pending" || !fields.includes(event.target)) return;
   unsaved.set(productId, fieldValues());
+  renderEditStatus();
   showFeedback("");
   validate();
 });
@@ -452,7 +571,13 @@ byId("request-changes").addEventListener("click", () => {
   }
 });
 byId("approve").addEventListener("click", approve);
+const resetDialog = byId("reset-dialog");
 byId("reset").addEventListener("click", () => {
+  resetDialog.returnValue = "";
+  resetDialog.showModal();
+});
+resetDialog.addEventListener("close", () => {
+  if (resetDialog.returnValue !== "confirm") return;
   try {
     for (const { id } of products) localStorage.removeItem(keyPrefix + id);
     unsaved.clear();

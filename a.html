@@ -286,14 +286,15 @@ function findProduct(id) {
   }
   if (!approved) return product;
 
+  const guide = Object.entries(approved.guide ?? {}).filter(([, text]) => text?.trim());
   return {
     ...product,
     name: approved.name,
     model: approved.model,
     measure: approved.measure && visibleMeasurements(approved.measure),
-    fitGuide: Object.fromEntries(Object.entries(approved.guide).map(([size, text]) => [
+    fitGuide: guide.length ? Object.fromEntries(guide.map(([size, text]) => [
       size, { title: product.fitGuide?.[size]?.title ?? size + " SIZE", text }
-    ]))
+    ])) : null
   };
 }
 
