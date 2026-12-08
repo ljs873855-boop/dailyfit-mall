@@ -222,8 +222,9 @@ const PRODUCTS = JSON.parse(document.getElementById("product-catalog").textConte
 const params = new URLSearchParams(location.search);
 const variant = params.get("variant") === "control" ? "control" : "guide";
 const measurementHash = "#denim-size-measurements";
-const measurementLink = variant === "guide" && location.hash === measurementHash;
-const initialProductId = params.get("product") ?? (measurementLink ? "denim" : null);
+const guideHash = "#denim-size-guide";
+const guideLink = variant === "guide" && [guideHash, measurementHash].includes(location.hash);
+const initialProductId = params.get("product") ?? (guideLink ? "denim" : null);
 const initialProduct = PRODUCTS.find((product) => product.id === initialProductId);
 function takeCatalogCart() {
   if (initialProduct?.id !== "denim" || variant !== "guide") return [];
@@ -240,7 +241,7 @@ function takeCatalogCart() {
 const state = {
   page: initialProduct ? "detail" : "home",
   productId: initialProduct?.id ?? null,
-  guideOpen: measurementLink || location.hash === "#denim-size-guide",
+  guideOpen: guideLink,
   category: "전체",
   selectedSize: null,
   cart: takeCatalogCart(), // { id, size, qty }
